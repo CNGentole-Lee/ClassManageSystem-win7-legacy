@@ -45,8 +45,22 @@ jobs:
     timeout-minutes: 45
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      # 本仓库使用 SHA-256 对象格式；actions/checkout@v4 会把 64 位提交号
+      # 截断成 40 位再去 fetch，导致 "couldn't find remote ref"。
+      # 因此直接按 ref 名浅拉取，绕开该限制（runner 自带 git 2.5x 支持 SHA-256）。
+      - name: Checkout (SHA-256 compatible)
+        shell: bash
+        run: |
+          git init
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            git fetch --depth 1 origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
+            git checkout -q "refs/tags/${GITHUB_REF_NAME}"
+          else
+            git fetch --depth 1 origin "${GITHUB_REF_NAME}:refs/remotes/origin/${GITHUB_REF_NAME}"
+            git checkout -q -B "${GITHUB_REF_NAME}" "refs/remotes/origin/${GITHUB_REF_NAME}"
+          fi
+          git log -1 --oneline
 
       - name: Set up Python 3.8 (last version supporting Windows 7)
         uses: actions/setup-python@v5
